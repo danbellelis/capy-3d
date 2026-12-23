@@ -13,9 +13,9 @@ import { Sound } from './audio.js';
 import { save, store, levelInfo } from './save.js';
 export const damp = THREE.MathUtils.damp, lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, pick = a => a[Math.random() * a.length | 0], shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }, V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const PHASE = n => n <= 3 ? 'day' : n <= 7 ? 'dusk' : 'night';
-// Stage rules follow the original design: 20 s / 16 s (was 12, Dan asked for more time) / 7-6-5 s to answer, 3 hearts or one, 5 / 6 / 8 questions.
-const RULES = { day: { speed: 11.5, T: 20, hearts: 3, n: 5, q: ['visual', 'trEnHe', 'visual', 'trHeEn'], lead: 7, gap: 1.9 }, dusk: { speed: 13.2, T: 16, hearts: 3, n: 6, q: ['spell', 'gram', 'visual', 'gram', 'trHeEn', 'spell'], lead: 10, gap: 1.6 }, night: { speed: 14.6, T: 7, hearts: 1, n: 8, q: ['gram', 'spell', 'visual', 'trEnHe', 'trHeEn', 'gram'], lead: 99, gap: 1.35 } };
-const baseT = n => n <= 3 ? 20 : n <= 7 ? 16 : 15 - n;
+// Stage rules follow the original design: 20 s / 16 s (was 12, Dan asked for more time) / 9-8-7 s (was 7-6-5) to answer, 3 hearts or one, 5 / 6 / 8 questions.
+const RULES = { day: { speed: 11.5, T: 20, hearts: 3, n: 5, q: ['visual', 'trEnHe', 'visual', 'trHeEn'], lead: 7, gap: 1.9 }, dusk: { speed: 13.2, T: 16, hearts: 3, n: 6, q: ['spell', 'gram', 'visual', 'gram', 'trHeEn', 'spell'], lead: 10, gap: 1.6 }, night: { speed: 14.6, T: 9, hearts: 1, n: 8, q: ['gram', 'spell', 'visual', 'trEnHe', 'trHeEn', 'gram'], lead: 99, gap: 1.35 } };
+const baseT = n => n <= 3 ? 20 : n <= 7 ? 16 : 17 - n;
 const limit = (n, type, len) => { const b = baseT(n); return type === 'spell' ? Math.round(b * 1.7 + len * .6) : b + (type === 'gram' ? n >= 8 ? 3 : 2 : 0); };
 const FEEL = { ice: { k: 62, c: 8, ride: 1, lean: 1.5 }, surf: { k: 48, c: 9, ride: 1, lean: 1.7 }, space: { k: 44, c: 11, ride: 1, lean: 1.4, g: 13.5, v: 7.9 }, sports: { ball: 1 } };
 const DUST = { ice: ['#ffffff', '#d5ebff'], jungle: ['#c9a06a', '#a67c4a'], river: ['#e8fbff'], city: ['#a9b0ba', '#8a919c'], space: ['#b9a0f0', '#8f7ad0'], surf: ['#ffffff', '#c9f4ff'], escape: ['#d8b0a0'], sports: ['#e09a70', '#c8703f'], golf: ['#8fc05a'] };
@@ -141,7 +141,7 @@ export function makePlay(set, ui) {
   }
   function step(D0, dt) {
     const T = st.T; if (st.next - st.D < 95 && st.next < 1e8 && !st.items.some(i => i.kind === 'ask' && !i.done)) plan(); const q = st.q; if (q) q.el += dt;
-    for (const i of st.items) { if (i.v && i.at - st.D < 48 && i.at > st.D) i.at -= i.v * dt; if (i.kind === 'gates' && !i.car) { if (i.at - st.D < 170) { i.car = carrier(st.world); i.m = i.car.m; S.add(i.m); } else continue; }
+    for (const i of st.items) { if (i.v && i.at - st.D < 48 && i.at > st.D) i.at -= i.v * dt; if (i.kind === 'gates' && !i.car) { if (i.at - st.D < 215) { i.car = carrier(st.world); i.m = i.car.m; S.add(i.m); } else continue; }
       const z = -(i.at - st.D); i.m.position.z = z; i.m.visible = z > -140; const cross = i.at > D0 && i.at <= st.D;
       if (i.kick) { i.m.position.y += .09; i.m.position.x += i.lane ? i.lane * .1 : .12; i.m.rotation.z += .16; } if (i.m.core && i.m.core.spin) i.m.core.rotation.x += dt;
       if (i.kind === 'hint' && cross) ui.hint(i.k); else if (i.kind === 'ask' && cross) { i.done = true; st.q = i.q; i.q.el = 0; i.q.left = 1; ui.ask(i.q, i.q.type !== 'spell' && i.q.T > i.q.lead + 2); if (i.q.type === 'trEnHe') Sound.speak(i.q.w.en); if (i.q.type === 'spell') { Sound.speak(i.q.w.en); letters(); } }
