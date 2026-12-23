@@ -38,14 +38,14 @@ export function dresser(c) {
   let parts = [], ups = []; const hang = (o, bone, x, y, z) => { c.attach(o, bone, x, y, z); parts.push(o); return o; }, wear = d => { hang(d.grp, ...d.at); ups.push(d.upd); return d; };
   const made = {};
   const BUILD = {
-    classic() {}, brave() { hang(EXTRA.band(), 'head', 0, 1.475, .84).rotation.x = -.06; wear(cape('#d4212a', '#ff4a44', '#8f0f1a')); },
+    classic() {}, brave() { hang(EXTRA.band(), 'head', 0, 1.53, .78).rotation.x = .08; wear(cape('#d4212a', '#ff4a44', '#8f0f1a')); },
     robin() { hang(EXTRA.bow(), 'chest', -.05, 1.2, .1); made.hat = HAT.robin(); }, magician() { wear(cape('#1b2350', '#3a4690', '#ffd23c', '#ffe98a')); made.hat = HAT.magician(); const w = hang(EXTRA.wand(), 'chest', .85, 1.5, .5); ups.push((t, s) => { w.position.y = .76 + Math.sin(t * 2.6) * .1; w.rotation.set(-.4 + s.happy * Math.sin(t * 14) * .6, t * 1.6, -.35); }); },
     mystical() { const h = hang(EXTRA.hood(), 'head', 0, 1.31, .72); h.material.side = THREE.DoubleSide; wear(cape('#4a1f8a', '#7a35d0', '#c79bff', '#e8d5ff')); const orb = [0, 1, 2].map(i => { const o = new THREE.Mesh(new THREE.SphereGeometry(.09, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(['#7df9ff', '#ff8af0', '#b9ff7a'][i]).multiplyScalar(2.2) })); hang(o, 'chest', 0, 1, 0); return o; }); ups.push(t => orb.forEach((o, i) => { const a = t * 1.7 + i * 2.094; o.position.set(Math.cos(a) * .95, .42 + Math.sin(t * 2.3 + i) * .18, .3 + Math.sin(a) * .85); })); },
     unicorn() { hang(EXTRA.horn(), 'head', 0, 1.5, 1.08).rotation.x = -.42; const m = hang(mane(), 'neck', 0, 0, 0); m.position.set(0, -.9, .46); const q = hang(tail(), 'hips', 0, .92, -.84); ups.push((t, s) => { q.rotation.y = Math.sin(t * (2 + 5 * s.run)) * .3; q.rotation.x = -.15 * s.run; m.rotation.z = Math.sin(t * 6) * .015 * s.run; }); },
     princess() { wear(cape('#ff6fae', '#ffb3d6', '#fff0f6')); hang(EXTRA.pearls(), 'chest', 0, .93, .52).rotation.x = .1; made.hat = HAT.princess(); }
   };
   c.dress = id => { if (c.look === id) return; parts.forEach(o => { o.removeFromParent(); o.traverse(q => { q.geometry && q.geometry.dispose(); }); }); parts = []; ups = []; if (made.hat) { made.hat.removeFromParent(); made.hat = null; } (BUILD[id] || BUILD.classic)(); c.look = id; c.scarf.g.visible = ['classic', 'robin', 'unicorn'].includes(id);
-    c.top = made.hat || c.fruit; c.fruit.visible = !made.hat; c.putTop(); };
-  c.putTop = () => { c.top.removeFromParent(); if (c.top === c.fruit) c.attach(c.fruit, 'head', 0, 1.585, c.look === 'unicorn' ? .72 : .8); else { c.attach(c.top, 'head', 0, c.look === 'princess' ? 1.5 : 1.47, .78); c.top.rotation.set(-.05, 0, 0); } };
+    c.brows.forEach(b => { b.visible = id === 'classic' || id === 'unicorn'; }); c.top = made.hat || c.fruit; c.fruit.visible = !made.hat; c.putTop(); };
+  c.putTop = () => { c.top.removeFromParent(); if (c.top === c.fruit) c.attach(c.fruit, 'head', 0, 1.585, c.look === 'unicorn' ? .7 : .75); else { c.attach(c.top, 'head', 0, c.look === 'princess' ? 1.52 : 1.535, .72); c.top.rotation.set(c.look === 'robin' ? .16 : .04, 0, 0); } c.topY = c.top.position.y; };
   c.costume = { update: (t, s, dt) => ups.forEach(u => u(t, s, dt)) };
 }

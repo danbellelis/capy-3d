@@ -36,13 +36,14 @@ export function makePost(R) {
         else { co = max( smoothstep( 3.1, 1.3, dz ), smoothstep( 2.6, 1.3, Q.a ) * .85 ); co = max( co, smoothstep( 45., 190., dz ) * .5 * step( dz, 380. ) ); }
         col = mix( col, Q.rgb, co * dof.z );
       #endif
-      if ( speed > .01 ) { float k = speed * smoothstep( .05, .4, r2 ) * .055, w = 1.; for ( int i = 1; i < 7; i++ ) { col += textureLod( t, u - c * k * float( i ) / 3., 0. ).rgb; w += 1.; } col /= w; }
+      if ( speed > .01 ) { float k = speed * smoothstep( .1, .5, r2 ) * .042, w = 1.; for ( int i = 1; i < 7; i++ ) { col += textureLod( t, u - c * k * float( i ) / 3., 0. ).rgb; w += 1.; } col /= w; }
       col += texture2D( bl, u ).rgb * bloom;
       #if FX > 0
         col += sunC * texture2D( rayT, u ).r * shaft;
       #endif
       col *= exp; col = aces( col * 1.22 ); col = pow( col, vec3( 1. / 2.2 ) );
-      float l = dot( col, vec3( .3, .59, .11 ) ); col = mix( vec3( l ), col, 1.2 - .1 * smoothstep( .5, .9, l ) ); col = mix( col, col * col * ( 3. - 2. * col ), .42 ); col = mix( col * mix( vec3( .95, 1.0, 1.06 ), vec3( .9, .98, 1.12 ), night ), col * vec3( 1.035, 1.01, .965 ), smoothstep( .2, .8, l ) );
+      float l = dot( col, vec3( .3, .59, .11 ) ); col = mix( vec3( l ), col, 1.13 - .08 * smoothstep( .5, .9, l ) ); col = mix( col, col * col * ( 3. - 2. * col ), .42 ); col = mix( col * mix( vec3( .95, 1.0, 1.06 ), vec3( .9, .98, 1.12 ), night ), col * vec3( 1.035, 1.01, .965 ), smoothstep( .2, .8, l ) );
+      float gm = smoothstep( .02, .34, col.g - max( col.r * .94, col.b ) ); col = mix( col, mix( vec3( dot( col, vec3( .3, .59, .11 ) ) ), col, .8 ) * vec3( .97, .93, 1.12 ), gm * .8 ); // calms neon greens only
       float vg = smoothstep( .2, .72, r2 * 1.15 ); col *= 1. - vg * .34; float pulse = .75 + .25 * sin( time * 9. ); col = mix( col, vec3( .72, .05, .04 ), smoothstep( .1, .52, r2 ) * danger * pulse * .75 );
       col = mix( col, flashC, flash ); col *= 1. - fade; col += ( h( u * 700. + time ) - .5 ) / 170.; gl_FragColor = vec4( col, 1. ); }`;
   const fin = [0, 1].map(k => m(FS, U, { FX: k }));

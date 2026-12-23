@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { patch } from './chunks.js';
 import CAPY from './gen/capy.json';
 import { dresser } from './costumes.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { geoFrom, uRim } from './mesh.js';
-export { geoFrom, uRim };
+export { geoFrom, uRim }; export { animate, pose } from './motion.js';
 const RIM = `{ float rim = pow( 1.0 - clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 ), 3.0 ); rim *= smoothstep( .01, .12, dot( diffuseColor.rgb, vec3( .333 ) ) ); outgoingLight += uRim * rim * ( .35 + .65 * clamp( normal.y * .7 + .5, 0., 1. ) ); }`;
 
 const furs = new Map();
@@ -31,18 +32,19 @@ function furry0(m, { shells, len, density, droop }) {
   return { geo: g, mat, wind, base: src };
 }
 
-export function eye(r, iris, slit) {
+export function eye(r, iris, slit, big) { // big: a wide cartoon eye with a painted iris
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
   x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 256);
   const g = x.createRadialGradient(128, 128, 8, 128, 128, 62); g.addColorStop(0, iris[0]); g.addColorStop(.75, iris[1]); g.addColorStop(1, '#1a0d08');
   x.fillStyle = g; x.beginPath(); x.arc(128, 128, slit ? 60 : 62, 0, 7); x.fill();
   x.fillStyle = '#0b0605'; x.beginPath(); slit ? x.ellipse(128, 128, 13, 46, 0, 0, 7) : x.arc(128, 128, 38, 0, 7); x.fill();
+  if (big) { x.fillStyle = '#efe6d6'; x.fillRect(0, 0, 256, 256); const q = x.createRadialGradient(128, 150, 10, 128, 128, 84); q.addColorStop(0, '#ffc25e'); q.addColorStop(.55, iris[0]); q.addColorStop(.9, iris[1]); q.addColorStop(1, '#1d0c06'); x.fillStyle = q; x.beginPath(); x.arc(128, 128, 88, 0, 7); x.fill(); x.save(); x.translate(128, 128); for (let i = 0; i < 70; i++) { x.rotate(.0898); x.strokeStyle = i % 3 ? 'rgba(255,205,120,.28)' : 'rgba(50,18,6,.35)'; x.lineWidth = 2.2; x.beginPath(); x.moveTo(0, 44); x.lineTo(0, 78); x.stroke(); } x.restore(); x.fillStyle = '#0a0504'; x.beginPath(); x.arc(128, 128, 46, 0, 7); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const geo = new THREE.SphereGeometry(r, 32, 24), uv = geo.attributes.uv, p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) uv.setXY(i, .5 + p.getX(i) / r * .5, .5 + p.getY(i) / r * .5);           // planar projection, pupil on +-z
-  const m = new THREE.Mesh(geo, patch(new THREE.MeshPhysicalMaterial({ map: t, roughness: .08, clearcoat: 1, clearcoatRoughness: .02, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .16 }), { key: 'eye' }));
+  const m = new THREE.Mesh(geo, patch(new THREE.MeshPhysicalMaterial({ map: t, roughness: .08, clearcoat: 1, clearcoatRoughness: .02, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: big ? .1 : .16 }), { key: 'eye' }));
   const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' }); patch(glint, { key: 'gl' });
-  const a = new THREE.Mesh(new THREE.SphereGeometry(r * .19, 10, 8), glint); a.position.set(r * .3, r * .42, -r * .86); m.add(a);
+  const a = new THREE.Mesh(new THREE.SphereGeometry(r * (big ? .2 : .19), 14, 10), glint); a.position.set(r * .27, r * .36, -r * (big ? .87 : .86)); big && a.scale.set(1, 1.15, .4); m.add(a);
   const b = new THREE.Mesh(new THREE.SphereGeometry(r * .09, 8, 6), glint); b.position.set(-r * .3, -r * .2, -r * .93); m.add(b);
   return m;
 }
@@ -92,47 +94,14 @@ function tangerine() {
 }
 
 export function makeCapy({ shells = 16 } = {}) {
-  const c = build(CAPY, { shells, len: .062, density: 62, droop: .35 });
-  c.eyes = [1, -1].map(s => { const e = new THREE.Group(); const b = eye(.122, ['#8a4a1c', '#3a1b0c'], false); e.add(b); e.rotation.y = -s * .62; c.attach(e, 'head', .235 * s, 1.315, 1.03);
-    const l = lids(.13, '#6d3d20'); e.add(l); return { e, b, l }; });
+  const c = build(CAPY, { shells, len: .058, density: 84, droop: .4 }); c.capy = true;
+  c.eyes = [1, -1].map(s => { const e = new THREE.Group(), b = eye(.13, ['#d9822b', '#7a3d14'], false, true); e.add(b); b.rotation.y = s * .3; e.rotation.y = -s * .36; c.attach(e, 'head', .172 * s, 1.385, 1.075);
+    const l = lids(.1365, '#9c5a2c'), u = lids(.1355, '#c98a50'); e.add(l, u); return { e, b, l, u }; });
+  const browMat = std({ color: '#3f1d0e', roughness: .9 }, 'brow'); c.brows = [1, -1].map((s, i) => { const w = new THREE.Mesh(new THREE.CapsuleGeometry(.024, .11, 6, 14), browMat), g = new THREE.Group(); w.rotation.z = Math.PI / 2; g.add(w); g.position.set(-.004 * s, .126, -.09); g.userData = { y: .126, s }; c.eyes[i].e.add(g); return g; }); // brows ride on the eyes
+  const tm = std({ color: '#fffaf0', roughness: .25 }, 'tooth'); for (const s of [1, -1]) { const t = new THREE.Mesh(new RoundedBoxGeometry(.058, .085, .03, 3, .012), tm); c.attach(t, 'head', .031 * s, 1.0, 1.285); }
+  const tg = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), std({ color: '#ff7f8a', roughness: .4 }, 'tongue')); tg.scale.set(.1, .028, .17); c.attach(tg, 'jaw', 0, .995, 1.05);
   c.scarf = scarf(); c.scarf.set('red'); c.attach(c.scarf.g, 'chest', 0, .92, .5); c.scarf.g.rotation.x = .5;
-  c.fruit = tangerine(); c.attach(c.fruit, 'head', 0, 1.585, .8);
-  c.fruitY = c.fruit.position.y; c.top = c.fruit; dresser(c);
+  c.fruit = tangerine(); c.attach(c.fruit, 'head', 0, 1.585, .75);
+  c.topY = c.fruit.position.y; c.top = c.fruit; dresser(c);
   return c;
 }
-/* ---------- procedural animation: every pose is layered, so states can blend ---------- */
-const TAU = Math.PI * 2, L = THREE.MathUtils.lerp, damp = THREE.MathUtils.damp;
-export function animate(c, s, dt) {
-  // s: {phase, run 0-1, air 0-1, vy, slide 0-1, lean, hit 0-1, t, look:[x,y], happy, roar}
-  const { B, rest } = c, cat = !!B.T0, P = s.phase * TAU, r = s.run, t = s.t;
-  const ride = s.ride || 0, amp = cat ? 1.15 : 1, br = Math.sin(t * 2.2) * (1 - r);
-  const legs = [['FL', 0], ['FR', .11], ['BL', .5], ['BR', .6]];
-  for (const [n, o] of legs) {
-    const front = n[0] === 'F', a = P - o * TAU, sw = Math.sin(a), lift = Math.max(0, Math.cos(a));
-    let up = sw * .85 * amp * r, low = (front ? -1 : 1) * lift * 1.15 * r;
-    const ga = s.air; up = L(up, front ? -.95 : .95, ga); low = L(low, front ? .5 : -.35, ga);
-    up = L(up, front ? -1.45 : 1.4, s.slide); low = L(low, front ? .15 : -.1, s.slide);
-    B[n + 'u'].rotation.x = -up; B[n + 'l'].rotation.x = -low; B[n + 'u'].rotation.z = s.slide * (n[1] === 'L' ? .35 : -.35);
-  }
-  if (ride) for (const n of ['FL', 'FR', 'BL', 'BR']) { const f = n[0] === 'F', d = n[1] === 'L' ? 1 : -1; B[n + 'u'].rotation.x = L(B[n + 'u'].rotation.x, f ? .45 : -.35, ride * (1 - s.air * .5)); B[n + 'l'].rotation.x = L(B[n + 'l'].rotation.x, f ? -.35 : .3, ride); B[n + 'u'].rotation.z = d * .22 * ride; }
-  const b1 = Math.sin(P + .6), b2 = Math.cos(P + .4);
-  B.hips.position.y = rest.hips.y + (Math.abs(Math.sin(P * .5 + .3)) * .15 - .05) * r * (1 - s.air) * (1 - s.slide) - s.slide * .4 + br * .008;
-  B.hips.rotation.x = b1 * .17 * r * (1 - s.air) - s.vy * .035 * s.air + s.hit * .25; B.hips.rotation.z = -s.lean * .28 + s.hit * Math.sin(t * 34) * .12; B.hips.rotation.y = -s.lean * .32;
-  B.chest.rotation.x = -b1 * .26 * r * (1 - s.air) + s.slide * .05; B.chest.rotation.y = -s.lean * .16;
-  const sq = 1 + br * .012 + b2 * .02 * r; B.chest.scale.set(sq, sq, 1);
-  B.neck.rotation.x = b1 * .13 * r + s.slide * .12 - s.happy * .12; B.head.rotation.x = -B.hips.rotation.x * .7 + s.look[1] + b2 * .05 * r - s.roar * .3 + s.slide * .1; B.head.rotation.y = s.look[0]; B.head.rotation.z = -s.lean * .22 + s.happy * Math.sin(t * 9) * .1;
-  const ear = Math.sin(t * 1.7) > .93 ? Math.sin(t * 40) * .3 : 0;
-  for (const k of ['earL', 'earR']) { const d = k === 'earL' ? 1 : -1; B[k].rotation.x = r * (.25 + b1 * .22) + ear * (d > 0 ? 1 : .2) + s.hit * .5; B[k].rotation.z = -d * (r * .2 + s.hit * .4); }
-  if (cat) { for (let i = 0; i < 4; i++) { const T = B['T' + i]; T.rotation.y = Math.sin(t * (2 + r * 5) - i * .8) * (.28 - r * .1); T.rotation.x = Math.sin(P - i * .7) * .16 * r + (i > 1 ? .12 : -.05); } B.jaw.rotation.x = -(.08 + .12 * r * Math.max(0, b2) + s.roar * .55); }
-  c.blink = (c.blink ?? 2) - dt; const bl = c.blink < 0 ? Math.sin(Math.min(1, -c.blink / .16) * Math.PI) : 0; if (c.blink < -.16) c.blink = 1.6 + Math.random() * 3;
-  c.eyes.forEach((e, i) => { const open = cat ? .02 : -.5 + s.happy * .28 - s.hit * .35; e.l.rotation.x = -L(open, 1.3, bl); });
-  if (c.scarf) {
-    if (c.scarf.g.visible) {
-    const back = .35 + r * .65; for (const [k, me] of c.scarf.tails.entries()) { const p = me.geometry.attributes.position, b = me.userData.base; for (let i = 0; i < p.count; i++) { const q = Math.abs(b[i * 3 + 2]) / .95, w = Math.sin(t * (5 + 7 * r) - q * 5 + k * 1.3) * q;
-      p.setXYZ(i, b[i * 3] + w * .1 + q * (.2 + k * .22) - s.lean * q * .4, b[i * 3 + 1] + w * .13 * back - q * q * .95 * (1 - back) - s.vy * q * .05 * s.air + q * (.12 + .3 * r), q * .95 * L(.45, 1, back)); } p.needsUpdate = true; me.geometry.computeVertexNormals(); }
-    }
-    c.fv = (c.fv || 0) + ((c.fruitY - c.fruit.position.y) * 260 - (c.fv || 0) * 11 - (s.jolt || 0)) * dt; c.fruit.position.y = Math.max(c.fruitY - .012, c.fruit.position.y + c.fv * dt); c.fruit.rotation.z = Math.sin(P) * .05 * r - s.lean * .2; c.costume && c.costume.update(t, s, dt);
-  }
-  c.wind.value.set(-s.lean * .5, -s.vy * .06 * s.air, r * .55);
-}
-export const pose = () => ({ ride: 0, up: 0, coil: 0, charge: 0, phase: 0, run: 0, air: 0, vy: 0, slide: 0, lean: 0, hit: 0, t: 0, look: [0, 0], happy: 0, roar: 0 });
