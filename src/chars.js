@@ -1,27 +1,15 @@
 import * as THREE from 'three';
 import { patch } from './chunks.js';
 import CAPY from './gen/capy.json';
-import JAG from './gen/jaguar.json';
+import { dresser } from './costumes.js';
 
-const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
-export function geoFrom(m) {
-  const q = new Uint16Array(bytes(m.pos).buffer), p = new Float32Array(q.length);
-  for (let i = 0; i < q.length; i++) p[i] = m.lo[i % 3] + q[i] / 65535 * (m.hi[i % 3] - m.lo[i % 3]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(m.nor).buffer), 3, true));
-  const c8 = bytes(m.col), c = new Float32Array(m.n * 3), f = new Float32Array(m.n), k = new THREE.Color();
-  for (let i = 0; i < m.n; i++) { k.setRGB(c8[i * 4] / 255, c8[i * 4 + 1] / 255, c8[i * 4 + 2] / 255, THREE.SRGBColorSpace); k.toArray(c, i * 3); f[i] = c8[i * 4 + 3] / 255; }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aFur', new THREE.BufferAttribute(f, 1));
-  g.setIndex(new THREE.BufferAttribute(m.wide ? new Uint32Array(bytes(m.idx).buffer) : new Uint16Array(bytes(m.idx).buffer), 1));
-  if (m.si) { g.setAttribute('skinIndex', new THREE.BufferAttribute(bytes(m.si), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(bytes(m.sw), 4, true)); }
-  return g;
-}
-
+import { geoFrom, uRim } from './mesh.js';
+export { geoFrom, uRim };
 const RIM = `{ float rim = pow( 1.0 - clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 ), 3.0 ); rim *= smoothstep( .01, .12, dot( diffuseColor.rgb, vec3( .333 ) ) ); outgoingLight += uRim * rim * ( .35 + .65 * clamp( normal.y * .7 + .5, 0., 1. ) ); }`;
-export const uRim = { value: new THREE.Color('#ffcf8a').multiplyScalar(.55) };
 
-function furry(m, { shells, len, density, droop }) {
+const furs = new Map();
+function furry(m, o) { if (!furs.has(m)) furs.set(m, furry0(m, o)); return furs.get(m); } // copies of one animal share geometry
+function furry0(m, { shells, len, density, droop }) {
   const src = geoFrom(m), g = new THREE.InstancedBufferGeometry();
   for (const k in src.attributes) g.setAttribute(k, src.attributes[k]);
   g.setIndex(src.index); g.instanceCount = shells;
@@ -43,7 +31,7 @@ function furry(m, { shells, len, density, droop }) {
   return { geo: g, mat, wind, base: src };
 }
 
-function eye(r, iris, slit) {
+export function eye(r, iris, slit) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
   x.fillStyle = '#fffaf0'; x.fillRect(0, 0, 256, 256);
   const g = x.createRadialGradient(128, 128, 8, 128, 128, 62); g.addColorStop(0, iris[0]); g.addColorStop(.75, iris[1]); g.addColorStop(1, '#1a0d08');
@@ -59,7 +47,7 @@ function eye(r, iris, slit) {
   return m;
 }
 
-function build(m, fur, withShadow = true) {
+export function build(m, fur, withShadow = true) {
   const f = furry(m, fur), list = m.bones.map(b => { const o = new THREE.Bone(); o.name = b[0]; return o; }), root = new THREE.Group();
   m.bones.forEach(([, par, p], i) => { const q = par < 0 ? [0, 0, 0] : m.bones[par][2]; list[i].position.set(p[0] - q[0], p[1] - q[1], -(p[2] - q[2])); (par < 0 ? root : list[par]).add(list[i]); });
   root.updateMatrixWorld(true);
@@ -71,12 +59,12 @@ function build(m, fur, withShadow = true) {
   return { root, mesh, B, rest, attach, wind: f.wind, setShells: n => { f.geo.instanceCount = n; } };
 }
 
-function lids(r, color) {
+export function lids(r, color) {
   const g = new THREE.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2);
   return new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ color, roughness: .8, side: THREE.DoubleSide }), { key: 'lid' }));
 }
 
-const std = (o, key) => patch(new THREE.MeshStandardMaterial(o), { key, uniforms: { uRim }, fpars: 'uniform vec3 uRim;', light: RIM });
+export const std = (o, key) => patch(new THREE.MeshStandardMaterial(o), { key, uniforms: { uRim }, fpars: 'uniform vec3 uRim;', light: RIM });
 export const SCARVES = { red: ['#E5383B', '#FFD166'], blue: ['#1E88E5', '#E3F2FD'], purple: ['#7B2CBF', '#FFB703'], green: ['#0F9D74', '#FFF3B0'], gold: ['#FFB000', '#7A2E00'], night: ['#2B2D55', '#7DF9FF'] };
 
 function scarf() {
@@ -109,24 +97,15 @@ export function makeCapy({ shells = 16 } = {}) {
     const l = lids(.13, '#6d3d20'); e.add(l); return { e, b, l }; });
   c.scarf = scarf(); c.scarf.set('red'); c.attach(c.scarf.g, 'chest', 0, .92, .5); c.scarf.g.rotation.x = .5;
   c.fruit = tangerine(); c.attach(c.fruit, 'head', 0, 1.585, .8);
-  c.fruitY = c.fruit.position.y;
+  c.fruitY = c.fruit.position.y; c.top = c.fruit; dresser(c);
   return c;
 }
-export function makeJaguar({ shells = 9 } = {}) {
-  const c = build(JAG, { shells, len: .032, density: 72, droop: .3 });
-  c.eyes = [1, -1].map(s => { const e = new THREE.Group(); const b = eye(.082, ['#fff27a', '#e39a00'], true); b.material.emissiveIntensity = .5; e.add(b); e.rotation.y = -s * .3; c.attach(e, 'head', .15 * s, 1.375, 1.185);
-    const l = lids(.089, '#a85a1c'); e.add(l); l.rotation.set(.35, 0, s * .32); return { e, b, l }; });
-  const tm = std({ color: '#fffaf0', roughness: .3 }, 'tooth');
-  for (const s of [1, -1]) { const t = new THREE.Mesh(new THREE.ConeGeometry(.024, .11, 10), tm); t.rotation.x = Math.PI; c.attach(t, 'head', .082 * s, 1.12, 1.4); const u = new THREE.Mesh(new THREE.ConeGeometry(.018, .07, 8), tm); c.attach(u, 'jaw', .06 * s, 1.165, 1.35); }
-  return c;
-}
-
 /* ---------- procedural animation: every pose is layered, so states can blend ---------- */
 const TAU = Math.PI * 2, L = THREE.MathUtils.lerp, damp = THREE.MathUtils.damp;
 export function animate(c, s, dt) {
   // s: {phase, run 0-1, air 0-1, vy, slide 0-1, lean, hit 0-1, t, look:[x,y], happy, roar}
   const { B, rest } = c, cat = !!B.T0, P = s.phase * TAU, r = s.run, t = s.t;
-  const amp = cat ? 1.15 : 1, br = Math.sin(t * 2.2) * (1 - r);
+  const ride = s.ride || 0, amp = cat ? 1.15 : 1, br = Math.sin(t * 2.2) * (1 - r);
   const legs = [['FL', 0], ['FR', .11], ['BL', .5], ['BR', .6]];
   for (const [n, o] of legs) {
     const front = n[0] === 'F', a = P - o * TAU, sw = Math.sin(a), lift = Math.max(0, Math.cos(a));
@@ -135,6 +114,7 @@ export function animate(c, s, dt) {
     up = L(up, front ? -1.45 : 1.4, s.slide); low = L(low, front ? .15 : -.1, s.slide);
     B[n + 'u'].rotation.x = -up; B[n + 'l'].rotation.x = -low; B[n + 'u'].rotation.z = s.slide * (n[1] === 'L' ? .35 : -.35);
   }
+  if (ride) for (const n of ['FL', 'FR', 'BL', 'BR']) { const f = n[0] === 'F', d = n[1] === 'L' ? 1 : -1; B[n + 'u'].rotation.x = L(B[n + 'u'].rotation.x, f ? .45 : -.35, ride * (1 - s.air * .5)); B[n + 'l'].rotation.x = L(B[n + 'l'].rotation.x, f ? -.35 : .3, ride); B[n + 'u'].rotation.z = d * .22 * ride; }
   const b1 = Math.sin(P + .6), b2 = Math.cos(P + .4);
   B.hips.position.y = rest.hips.y + (Math.abs(Math.sin(P * .5 + .3)) * .15 - .05) * r * (1 - s.air) * (1 - s.slide) - s.slide * .4 + br * .008;
   B.hips.rotation.x = b1 * .17 * r * (1 - s.air) - s.vy * .035 * s.air + s.hit * .25; B.hips.rotation.z = -s.lean * .28 + s.hit * Math.sin(t * 34) * .12; B.hips.rotation.y = -s.lean * .32;
@@ -145,12 +125,14 @@ export function animate(c, s, dt) {
   for (const k of ['earL', 'earR']) { const d = k === 'earL' ? 1 : -1; B[k].rotation.x = r * (.25 + b1 * .22) + ear * (d > 0 ? 1 : .2) + s.hit * .5; B[k].rotation.z = -d * (r * .2 + s.hit * .4); }
   if (cat) { for (let i = 0; i < 4; i++) { const T = B['T' + i]; T.rotation.y = Math.sin(t * (2 + r * 5) - i * .8) * (.28 - r * .1); T.rotation.x = Math.sin(P - i * .7) * .16 * r + (i > 1 ? .12 : -.05); } B.jaw.rotation.x = -(.08 + .12 * r * Math.max(0, b2) + s.roar * .55); }
   c.blink = (c.blink ?? 2) - dt; const bl = c.blink < 0 ? Math.sin(Math.min(1, -c.blink / .16) * Math.PI) : 0; if (c.blink < -.16) c.blink = 1.6 + Math.random() * 3;
-  c.eyes.forEach((e, i) => { const open = cat ? .02 : -.12 + s.happy * .25 - s.hit * .5; e.l.rotation.x = -L(open, 1.3, bl); });
+  c.eyes.forEach((e, i) => { const open = cat ? .02 : -.5 + s.happy * .28 - s.hit * .35; e.l.rotation.x = -L(open, 1.3, bl); });
   if (c.scarf) {
+    if (c.scarf.g.visible) {
     const back = .35 + r * .65; for (const [k, me] of c.scarf.tails.entries()) { const p = me.geometry.attributes.position, b = me.userData.base; for (let i = 0; i < p.count; i++) { const q = Math.abs(b[i * 3 + 2]) / .95, w = Math.sin(t * (5 + 7 * r) - q * 5 + k * 1.3) * q;
       p.setXYZ(i, b[i * 3] + w * .1 + q * (.2 + k * .22) - s.lean * q * .4, b[i * 3 + 1] + w * .13 * back - q * q * .95 * (1 - back) - s.vy * q * .05 * s.air + q * (.12 + .3 * r), q * .95 * L(.45, 1, back)); } p.needsUpdate = true; me.geometry.computeVertexNormals(); }
-    c.fv = (c.fv || 0) + ((c.fruitY - c.fruit.position.y) * 260 - (c.fv || 0) * 11 - (s.jolt || 0)) * dt; c.fruit.position.y = Math.max(c.fruitY - .012, c.fruit.position.y + c.fv * dt); c.fruit.rotation.z = Math.sin(P) * .05 * r - s.lean * .2; 
+    }
+    c.fv = (c.fv || 0) + ((c.fruitY - c.fruit.position.y) * 260 - (c.fv || 0) * 11 - (s.jolt || 0)) * dt; c.fruit.position.y = Math.max(c.fruitY - .012, c.fruit.position.y + c.fv * dt); c.fruit.rotation.z = Math.sin(P) * .05 * r - s.lean * .2; c.costume && c.costume.update(t, s, dt);
   }
   c.wind.value.set(-s.lean * .5, -s.vy * .06 * s.air, r * .55);
 }
-export const pose = () => ({ phase: 0, run: 0, air: 0, vy: 0, slide: 0, lean: 0, hit: 0, t: 0, look: [0, 0], happy: 0, roar: 0 });
+export const pose = () => ({ ride: 0, up: 0, coil: 0, charge: 0, phase: 0, run: 0, air: 0, vy: 0, slide: 0, lean: 0, hit: 0, t: 0, look: [0, 0], happy: 0, roar: 0 });

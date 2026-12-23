@@ -54,8 +54,10 @@ export function patch(mat, o = {}) {
     if (o.vert) sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + o.vert);
     if (o.vertSkinned) sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n' + o.vertSkinned);
     if (o.color) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + o.color);
+    if (o.rough) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + o.rough);
+    if (o.norm) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + o.norm);
     if (o.light) sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', o.light + '\n#include <opaque_fragment>');
   };
-  mat.customProgramCacheKey = () => (o.key || '') + JSON.stringify([o.wrap, o.bend, o.vert, o.vertSkinned, o.color, o.light]);
+  mat.customProgramCacheKey = () => (o.key || '') + JSON.stringify([o.wrap, o.bend, o.vert, o.vertSkinned, o.color, o.light, o.rough, o.norm]);
   return mat;
 }
