@@ -1,0 +1,3 @@
+// node tools/build.cjs [viewer]   (needs esbuild + three: `npm i` here, or NODE_PATH pointing at a folder that has them)
+const path = require('path'), es = require('esbuild'), root = path.join(__dirname, '..'), v = process.argv[2] === 'viewer';
+es.build({ entryPoints: [path.join(root, 'src', v ? 'viewer.js' : 'main.js')], bundle: true, minify: !v, format: 'iife', target: 'es2020', charset: 'utf8', outfile: v ? process.argv[3] : path.join(root, 'game.js'), nodePaths: (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean), loader: { '.json': 'json', '.webp': 'dataurl' } }).then(() => console.log('built')).catch(() => process.exit(1));

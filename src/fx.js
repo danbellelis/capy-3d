@@ -1,0 +1,17 @@
+import * as THREE from 'three';
+import { G, patch } from './chunks.js';
+export function makeFX(scene) {
+  const N = 600, g = new THREE.BufferGeometry(), P = new Float32Array(N * 3), C = new Float32Array(N * 4), S = new Float32Array(N), list = [], uPx = { value: 1 }; let cur = 0;
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('col', new THREE.BufferAttribute(C, 4)); g.setAttribute('size', new THREE.BufferAttribute(S, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uPx }, vertexShader: 'attribute vec4 col; attribute float size; uniform float uPx; varying vec4 c; void main(){ c = col; vec4 v = viewMatrix * vec4( position, 1. ); gl_PointSize = size * uPx * 700. / max( .5, -v.z ); gl_Position = projectionMatrix * v; }',
+    fragmentShader: 'varying vec4 c; void main(){ float d = length( gl_PointCoord - .5 ) * 2.; float glow = step( 1., c.a ); float a = glow > .5 ? pow( max( 0., 1. - d ), 1.6 ) : smoothstep( 1., .1, d ) * .55; float k = glow > .5 ? ( c.a - 1. ) : c.a; gl_FragColor = vec4( c.rgb * a * k * ( glow > .5 ? 2.6 : 1. ), glow > .5 ? a * k * .35 : a * k ); }' });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts); for (let i = 0; i < N; i++) list.push({ life: 0 });
+  const col = new THREE.Color(), R = (a, b) => a + (b - a) * Math.random();
+  const fx = { uPx, burst(p, n, { color = ['#ffd55a'], speed = 5, up = 3, size = .22, life = .8, grav = 9, glow = true, spread = .2, drag = 1.5, flow = 1 } = {}) { for (let i = 0; i < n; i++) { const q = list[cur = (cur + 1) % N], a = R(0, 6.28), s = speed * R(.3, 1); col.set(color[i % color.length]); Object.assign(q, { x: p.x + R(-spread, spread), y: p.y + R(-spread, spread), z: p.z + R(-spread, spread), vx: Math.cos(a) * s, vy: R(-.3, 1) * up, vz: Math.sin(a) * s, r: col.r, g: col.g, b: col.b, s: size * R(.6, 1.3), life: life * R(.6, 1.1), max: life, grav, glow, drag, flow }); } },
+    update(dt, flow) { for (let i = 0; i < N; i++) { const q = list[i]; if (q.life <= 0) { S[i] = 0; continue; } q.life -= dt; const k = Math.max(0, q.life / q.max), d = Math.exp(-q.drag * dt); q.vx *= d; q.vz *= d; q.vy = q.vy * d - q.grav * dt; q.x += q.vx * dt; q.y = Math.max(.05, q.y + q.vy * dt); q.z += q.vz * dt + flow * dt * q.flow; P.set([q.x, q.y, q.z], i * 3); const a = Math.min(1, k * 2); C.set([q.r, q.g, q.b, q.glow ? 1 + a : a * .99], i * 4); S[i] = q.s * (q.glow ? .4 + .6 * k : 1.7 - k); } g.attributes.position.needsUpdate = g.attributes.col.needsUpdate = g.attributes.size.needsUpdate = true; } };
+  // dizzy stars that circle a character's head
+  const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .055 : .13, a = i / 10 * 6.2832; sh[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); }
+  const sg = new THREE.ExtrudeGeometry(sh, { depth: .03, bevelSize: .012, bevelThickness: .012, bevelSegments: 2 }), sm = patch(new THREE.MeshStandardMaterial({ color: '#ffc928', emissive: '#ff9d00', emissiveIntensity: .8, roughness: .3 }), { key: 'star' });
+  fx.dizzy = new THREE.Group(); for (let i = 0; i < 5; i++) fx.dizzy.add(new THREE.Mesh(sg, sm)); fx.dizzy.visible = false; scene.add(fx.dizzy);
+  fx.spin = t => fx.dizzy.children.forEach((e, i) => { const a = t * 4 + i * 1.2566; e.position.set(Math.cos(a) * .55, Math.sin(t * 6 + i) * .06, Math.sin(a) * .55); e.rotation.y = -a; }); fx.starGeo = sg; fx.starMat = sm; return fx;
+}
